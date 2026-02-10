@@ -1,0 +1,416 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ==================== CORE TABLES ====================
+
+model Staff {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         StaffRole @default(SALES_REP)
+  locationId   String?   @map("location_id")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  location            Location?            @relation(fields: [locationId], references: [id])
+  walkIns             WalkIn[]
+  transactions        Transaction[]
+  assignedDisputes    Dispute[]
+  managedLocations    Location[]           @relation("LocationManager")
+
+  @@map("staff")
+}
+
+model Location {
+  id        String   @id @default(uuid())
+  name      String
+  address   Json?
+  phone     String?
+  managerId String?  @map("manager_id")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  manager      Staff?        @relation("LocationManager", fields: [managerId], references: [id])
+  staff        Staff[]
+  walkIns      WalkIn[]
+  transactions Transaction[]
+
+  @@map("locations")
+}
+
+model Customer {
+  id               String    @id @default(uuid())
+  firstName        String    @map("first_name")
+  lastName         String    @map("last_name")
+  email            String    @unique
+  phone            String?
+  dateOfBirth      DateTime? @map("date_of_birth")
+  gender           String?
+  address          Json?
+  customerType     String    @default("Individual") @map("customer_type")
+  source           String?
+  preferredContact String    @default("Email") @map("preferred_contact")
+  tags             String[]
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  walkIns             WalkIn[]
+  transactions        Transaction[]
+  feedback            Feedback[]
+  disputes            Dispute[]
+  scores              CustomerScore[]
+  churnPredictions    ChurnPrediction[]
+  notifications       Notification[]
+  conversionPredictions ConversionPrediction[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([createdAt])
+  @@map("customers")
+}
+
+model WalkIn {
+  id              String      @id @default(uuid())
+  customerId      String?     @map("customer_id")
+  visitDate       DateTime    @default(now()) @map("visit_date")
+  source          String?
+  purpose         String?
+  staffId         String?     @map("staff_id")
+  durationMinutes Int?        @map("duration_minutes")
+  outcome         WalkInOutcome?
+  notes           String?
+  locationId      String?     @map("location_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+
+  customer             Customer?              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  staff                Staff?                 @relation(fields: [staffId], references: [id])
+  location             Location?              @relation(fields: [locationId], references: [id])
+  transaction          Transaction?
+  conversionPrediction ConversionPrediction?
+
+  @@index([customerId])
+  @@index([visitDate])
+  @@index([outcome])
+  @@map("walk_ins")
+}
+
+model Product {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  category      String?
+  price         Decimal  @db.Decimal(10, 2)
+  cost          Decimal? @db.Decimal(10, 2)
+  stockQuantity Int      @default(0) @map("stock_quantity")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  transactionItems TransactionItem[]
+
+  @@index([category])
+  @@map("products")
+}
+
+model Transaction {
+  id              String        @id @default(uuid())
+  customerId      String?       @map("customer_id")
+  transactionDate DateTime      @default(now()) @map("transaction_date")
+  totalAmount     Decimal       @db.Decimal(10, 2) @map("total_amount")
+  discountApplied Decimal       @default(0) @db.Decimal(10, 2) @map("discount_applied")
+  paymentMethod   PaymentMethod @default(CASH) @map("payment_method")
+  staffId         String?       @map("staff_id")
+  locationId      String?       @map("location_id")
+  walkInId        String?       @unique @map("walk_in_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  customer Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  staff    Staff?            @relation(fields: [staffId], references: [id])
+  location Location?         @relation(fields: [locationId], references: [id])
+  walkIn   WalkIn?           @relation(fields: [walkInId], references: [id])
+  items    TransactionItem[]
+  feedback Feedback[]
+  disputes Dispute[]
+
+  @@index([customerId])
+  @@index([transactionDate])
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id            String   @id @default(uuid())
+  transactionId String   @map("transaction_id")
+  productId     String?  @map("product_id")
+  productName   String   @map("product_name")
+  quantity      Int
+  unitPrice     Decimal  @db.Decimal(10, 2) @map("unit_price")
+  totalPrice    Decimal  @db.Decimal(10, 2) @map("total_price")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product     Product?    @relation(fields: [productId], references: [id])
+
+  @@index([transactionId])
+  @@map("transaction_items")
+}
+
+model Feedback {
+  id             String          @id @default(uuid())
+  customerId     String?         @map("customer_id")
+  transactionId  String?         @map("transaction_id")
+  rating         Int
+  reviewText     String?         @map("review_text")
+  feedbackType   FeedbackType?   @map("feedback_type")
+  channel        FeedbackChannel @default(IN_STORE)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  // AI Generated Fields
+  sentimentScore  Decimal?       @db.Decimal(4, 3) @map("sentiment_score")
+  sentimentLabel  SentimentLabel? @map("sentiment_label")
+  keyPhrases      String[]       @map("key_phrases")
+
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id])
+
+  @@index([customerId])
+  @@index([rating])
+  @@index([sentimentLabel])
+  @@map("feedback")
+}
+
+model Dispute {
+  id                   String          @id @default(uuid())
+  customerId           String?         @map("customer_id")
+  transactionId        String?         @map("transaction_id")
+  disputeType          DisputeType     @map("dispute_type")
+  description          String
+  priority             DisputePriority @default(MEDIUM)
+  status               DisputeStatus   @default(OPEN)
+  assignedTo           String?         @map("assigned_to")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  resolvedAt           DateTime?       @map("resolved_at")
+  resolutionNotes      String?         @map("resolution_notes")
+  resolutionType       String?         @map("resolution_type")
+  customerSatisfaction Int?            @map("customer_satisfaction")
+
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id])
+  assignee    Staff?       @relation(fields: [assignedTo], references: [id])
+
+  @@index([customerId])
+  @@index([status])
+  @@index([priority])
+  @@map("disputes")
+}
+
+// ==================== AI GENERATED TABLES ====================
+
+model CustomerScore {
+  id              String          @id @default(uuid())
+  customerId      String          @map("customer_id")
+  engagementScore Decimal         @db.Decimal(5, 2) @map("engagement_score")
+  valueScore      Decimal         @db.Decimal(5, 2) @map("value_score")
+  loyaltyScore    Decimal         @db.Decimal(5, 2) @map("loyalty_score")
+  overallScore    Decimal         @db.Decimal(5, 2) @map("overall_score")
+  segment         CustomerSegment
+  factors         Json?
+  calculatedAt    DateTime        @default(now()) @map("calculated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([segment])
+  @@index([overallScore])
+  @@map("customer_scores")
+}
+
+model ChurnPrediction {
+  id                 String    @id @default(uuid())
+  customerId         String    @map("customer_id")
+  churnProbability   Decimal   @db.Decimal(4, 3) @map("churn_probability")
+  riskLevel          RiskLevel @map("risk_level")
+  riskFactors        Json?     @map("risk_factors")
+  recommendedActions Json?     @map("recommended_actions")
+  predictedAt        DateTime  @default(now()) @map("predicted_at")
+  validUntil         DateTime  @map("valid_until")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([riskLevel])
+  @@index([validUntil])
+  @@map("churn_predictions")
+}
+
+model SalesForecast {
+  id                    String   @id @default(uuid())
+  periodStart           DateTime @map("period_start")
+  periodEnd             DateTime @map("period_end")
+  predictedRevenue      Decimal  @db.Decimal(12, 2) @map("predicted_revenue")
+  predictedTransactions Int?     @map("predicted_transactions")
+  confidenceLevel       Decimal? @db.Decimal(4, 3) @map("confidence_level")
+  modelVersion          String?  @map("model_version")
+  createdAt             DateTime @default(now()) @map("created_at")
+  actualRevenue         Decimal? @db.Decimal(12, 2) @map("actual_revenue")
+  accuracy              Decimal? @db.Decimal(5, 2)
+
+  @@index([periodStart, periodEnd])
+  @@map("sales_forecasts")
+}
+
+model ConversionPrediction {
+  id                    String   @id @default(uuid())
+  walkInId              String   @unique @map("walk_in_id")
+  customerId            String?  @map("customer_id")
+  conversionProbability Decimal  @db.Decimal(4, 3) @map("conversion_probability")
+  predictedValue        Decimal? @db.Decimal(10, 2) @map("predicted_value")
+  recommendedProducts   Json?    @map("recommended_products")
+  bestApproach          String?  @map("best_approach")
+  predictedAt           DateTime @default(now()) @map("predicted_at")
+
+  walkIn   WalkIn    @relation(fields: [walkInId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([conversionProbability])
+  @@map("conversion_predictions")
+}
+
+model Notification {
+  id            String             @id @default(uuid())
+  customerId    String?            @map("customer_id")
+  type          NotificationType
+  channel       NotificationChannel
+  title         String?
+  message       String
+  scheduledAt   DateTime           @map("scheduled_at")
+  sentAt        DateTime?          @map("sent_at")
+  status        NotificationStatus @default(PENDING)
+  aiOptimized   Boolean            @default(false) @map("ai_optimized")
+  triggerReason String?            @map("trigger_reason")
+  campaignId    String?            @map("campaign_id")
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@map("notifications")
+}
+
+// ==================== ENUMS ====================
+
+enum StaffRole {
+  ADMIN
+  MANAGER
+  SALES_REP
+  SUPPORT
+}
+
+enum WalkInOutcome {
+  CONVERTED
+  FOLLOW_UP
+  LOST
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  MOBILE_PAYMENT
+  OTHER
+}
+
+enum FeedbackType {
+  PRODUCT
+  SERVICE
+  STAFF
+  GENERAL
+}
+
+enum FeedbackChannel {
+  IN_STORE
+  EMAIL
+  SMS
+  WEBSITE
+  APP
+}
+
+enum SentimentLabel {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+enum DisputeType {
+  BILLING
+  PRODUCT_QUALITY
+  SERVICE
+  DELIVERY
+  REFUND
+  OTHER
+}
+
+enum DisputePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DisputeStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+  CLOSED
+}
+
+enum CustomerSegment {
+  VIP
+  REGULAR
+  AT_RISK
+  NEW
+  DORMANT
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum NotificationType {
+  PROMOTIONAL
+  REMINDER
+  ALERT
+  FOLLOW_UP
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+  READ
+}

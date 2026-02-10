@@ -1,0 +1,21 @@
+{
+  "trained_at": "2026-02-10T02:01:54.705960",
+  "models": {
+    "churn": {
+      "accuracy": 0.9315431600783681,
+      "type": "RandomForestClassifier"
+    },
+    "scoring": {
+      "r2_score": 0.9838550998155451,
+      "type": "GradientBoostingRegressor"
+    },
+    "conversion": {
+      "accuracy": 0.501852037240965,
+      "type": "RandomForestClassifier"
+    },
+    "forecast": {
+      "r2_score": 0.5955143052081897,
+      "type": "GradientBoostingRegressor"
+    }
+  }
+}
